@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>داشبورد مدیریتی مالی پروژه ساختمانی | متصل به Google Sheets</title>
+
+    <!-- فونت فارسی وزیرمتن -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Vazirmatn', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        },
+                    },
+                },
+            },
+        };
+    </script>
+
+    <style>
+        body {
+            font-family: 'Vazirmatn', sans-serif;
+            background-color: #f1f5f9;
+        }
+
+        /* اسکرول‌بار سفارشی */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* انیمیشن چرخش دکمه به‌روزرسانی */
+        .spin-anim {
+            animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* استایل ویژه چاپ گزارش */
+        @media print {
+            body {
+                background-color: #ffffff !important;
+                color: #0f172a !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-break-inside-avoid {
+                break-inside: avoid;
+            }
+            main {
+                max-width: 100% !important;
+                padding: 0.5rem !important;
+            }
+            section, .bg-white {
+                box-shadow: none !important;
+                border-color: #cbd5e1 !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- هدر مدیریتی سرمه‌ای تیره -->
+    <header class="bg-navy-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-lg no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- عنوان پروژه و وضعیت اتصال -->
+                <div class="flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-950/50 shrink-0">
+                        <i data-lucide="building-2" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                                داشبورد مدیریتی مالی پروژه ساختمانی
+                            </h1>
+                            <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+                                <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                                <span id="statusText">در حال آماده‌سازی...</span>
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-2">
+                            <span>اتصال سه‌برگه‌ای (خلاصه، هزینه‌ها، درآمدها)</span>
+                            <span class="text-slate-600">•</span>
+                            <span id="lastUpdatedText" class="text-slate-300">آخرین به‌روزرسانی: —</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- دکمه‌های عملیاتی هدر -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="toggleSettingsPanel()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all cursor-pointer">
+                        <i data-lucide="settings-2" class="w-4 h-4 text-blue-400"></i>
+                        <span>تنظیمات شیت</span>
+                    </button>
+
+                    <button type="button" onclick="printReport()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all cursor-pointer">
+                        <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i>
+                        <span>چاپ / گزارش</span>
+                    </button>
+
+                    <a id="openSheetExternalLink" href="https://docs.google.com/spreadsheets/d/1pbjIgO27XCGILbfXs_YD73ricGkvyaYoaxdD8OHbLaw/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer"
+                       class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all">
+                        <i data-lucide="external-link" class="w-4 h-4 text-sky-400"></i>
+                        <span>مشاهده شیت</span>
+                    </a>
+
+                    <button id="refreshBtn" type="button" onclick="fetchAllSheetsData()" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition-all shadow-lg shadow-emerald-950/50 cursor-pointer">
+                        <i id="refreshIcon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        <span>به‌روزرسانی داده‌ها از گوگل شیت</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- پنل تنظیمات لینک گوگل شیت -->
+            <div id="settingsPanel" class="hidden mt-4 pt-4 border-t border-slate-800">
+                <div class="bg-slate-800/90 p-4 rounded-2xl border border-slate-700">
+                    <label for="sheetUrlInput" class="block text-xs font-semibold text-slate-300 mb-2">
+                        آدرس یا شناسه فایل گوگل شیت (Google Sheets URL / ID):
+                    </label>
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                        <input type="text" id="sheetUrlInput" dir="ltr"
+                               value="https://docs.google.com/spreadsheets/d/1pbjIgO27XCGILbfXs_YD73ricGkvyaYoaxdD8OHbLaw/edit?gid=0#gid=0"
+                               placeholder="https://docs.google.com/spreadsheets/d/..."
+                               class="flex-1 px-4 py-2.5 bg-slate-900 border border-slate-600 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all" />
+                        <button type="button" onclick="saveAndFetchUrl()" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl transition-all shadow-sm cursor-pointer whitespace-nowrap">
+                            ذخیره و به‌روزرسانی
+                        </button>
+                        <button type="button" onclick="resetToDefaultUrl()" class="px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium rounded-xl transition-all cursor-pointer whitespace-nowrap">
+                            لینک پیش‌فرض
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2.5 flex items-start gap-1.5">
+                        <i data-lucide="info" class="w-4 h-4 text-blue-400 shrink-0 mt-0.5"></i>
+                        <span>برای خواندن زنده داده‌ها از گوگل شیت، در فایل شیت روی <strong>Share</strong> کلیک کرده و دسترسی را روی <strong>Anyone with the link (Viewer)</strong> بگذارید. همچنین نام برگه‌ها باید <strong>خلاصه</strong>، <strong>هزینه‌ها</strong> و <strong>درآمدها</strong> باشد.</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- بدنه اصلی داشبورد -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- بنر اطلاع‌رسانی / خطا (جایگزین alert) -->
+        <div id="alertBox" class="hidden rounded-2xl p-4 border transition-all shadow-sm no-print">
+            <div class="flex items-start gap-3">
+                <div id="alertIconContainer" class="p-2 rounded-xl shrink-0">
+                    <i id="alertIcon" data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div class="flex-1">
+                    <h3 id="alertTitle" class="text-sm font-bold"></h3>
+                    <p id="alertMessage" class="text-xs sm:text-sm mt-1 leading-relaxed"></p>
+                </div>
+                <button type="button" onclick="hideAlert()" aria-label="بستن پیام" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- هدر اختصاصی هنگام چاپ -->
+        <div class="hidden print:block border-b-2 border-slate-800 pb-3 mb-4">
+            <h1 class="text-xl font-black text-slate-900">گزارش مالی پروژه ساختمانی</h1>
+            <p id="printMetaText" class="text-xs text-slate-600 mt-1"></p>
+        </div>
+
+        <!-- بخش ۱: کارت‌های شاخص کلیدی (KPI Cards) -->
+        <section aria-label="شاخص‌های کلیدی مالی" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+
+            <!-- کارت ۱: وضعیت هزینه‌ها -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-all flex flex-col justify-between print-break-inside-avoid">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-500">جمع کل هزینه‌های پروژه</span>
+                        <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                            <i data-lucide="wallet" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div id="kpiTotalExpense" class="text-xl sm:text-2xl font-black text-slate-900">۳,۰۰۰,۰۰۰,۰۰۰</div>
+                        <span class="text-xs font-medium text-slate-400">تومان</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-emerald-700 font-semibold">پرداخت‌شده (<span id="kpiPaidExpensePct">۳۳.۳٪</span>):</span>
+                        <span id="kpiPaidExpense" class="font-bold text-slate-800">۱,۰۰۰,۰۰۰,۰۰۰</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="expenseProgressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 33.3%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-500">هزینه باقی‌مانده:</span>
+                        <span id="kpiRemainingExpense" class="font-bold text-rose-600">۲,۰۰۰,۰۰۰,۰۰۰ تومان</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- کارت ۲: وضعیت درآمد و فروش -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-all flex flex-col justify-between print-break-inside-avoid">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-500">جمع کل درآمد / ارزش فروش</span>
+                        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                            <i data-lucide="badge-dollar-sign" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div id="kpiTotalRevenue" class="text-xl sm:text-2xl font-black text-slate-900">۲,۲۵۰,۰۰۰,۰۰۰</div>
+                        <span class="text-xs font-medium text-slate-400">تومان</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-blue-700 font-semibold">دریافت‌شده (<span id="kpiReceivedRevenuePct">۲۲.۲٪</span>):</span>
+                        <span id="kpiReceivedRevenue" class="font-bold text-slate-800">۵۰۰,۰۰۰,۰۰۰</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="revenueProgressBar" class="h-full bg-blue-600 rounded-full transition-all duration-500" style="width: 22.2%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-500">درآمد باقی‌مانده:</span>
+                        <span id="kpiRemainingRevenue" class="font-bold text-amber-600">۱,۷۵۰,۰۰۰,۰۰۰ تومان</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- کارت ۳: سود (زیان) پروژه، حاشیه سود و بازده سرمایه -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-all flex flex-col justify-between print-break-inside-avoid">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-500">سود (زیان) خالص پروژه</span>
+                        <div id="profitIconBox" class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                            <i id="profitIcon" data-lucide="trending-down" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div id="kpiProfitLoss" dir="ltr" class="text-xl sm:text-2xl font-black text-rose-600 text-right">-۷۵۰,۰۰۰,۰۰۰</div>
+                        <span class="text-xs font-medium text-slate-400">تومان (درآمد منهای هزینه)</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
+                    <div class="bg-slate-50 rounded-xl p-2">
+                        <span class="block text-[11px] text-slate-500">حاشیه سود</span>
+                        <span id="kpiProfitMargin" dir="ltr" class="text-xs sm:text-sm font-extrabold text-rose-600">-۳۳.۳٪</span>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl p-2">
+                        <span class="block text-[11px] text-slate-500">بازده سرمایه (ROI)</span>
+                        <span id="kpiRoi" dir="ltr" class="text-xs sm:text-sm font-extrabold text-rose-600">-۲۵.۰٪</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- کارت ۴: موجودی نقد فعلی و شاخص متراژ -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-all flex flex-col justify-between print-break-inside-avoid">
+                <div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-500">موجودی نقد فعلی پروژه</span>
+                        <div id="cashIconBox" class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                            <i data-lucide="landmark" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div id="kpiCashFlow" dir="ltr" class="text-xl sm:text-2xl font-black text-rose-600 text-right">-۵۰۰,۰۰۰,۰۰۰</div>
+                        <span class="text-xs font-medium text-slate-400">تومان (دریافتی منهای پرداختی)</span>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-500">زیربنای کل:</span>
+                        <span id="kpiTotalArea" class="font-bold text-slate-800">ثبت نشده</span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-500">هزینه هر متر:</span>
+                        <span id="kpiCostPerMeter" class="font-bold text-indigo-700">—</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- بخش ۲: نمودارهای تعاملی Chart.js -->
+        <section aria-label="نمودارهای تحلیلی" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- نمودار ۱: مقایسه هزینه‌ها و درآمدها -->
+            <div class="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm flex flex-col print-break-inside-avoid">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900">مقایسه هزینه‌ها و درآمدها</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">مبلغ کل، پرداخت‌شده/دریافت‌شده و باقی‌مانده (تومان)</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium">واحد: تومان</span>
+                </div>
+                <div class="relative flex-1 min-h-[280px] w-full">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </div>
+
+            <!-- نمودار ۲: تفکیک ۹ سرفصل هزینه پروژه -->
+            <div class="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm flex flex-col print-break-inside-avoid">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900">تفکیک ۹ سرفصل هزینه پروژه</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">سهم هر سرفصل اجرایی از کل هزینه‌های ثبت‌شده</p>
+                    </div>
+                    <div class="flex items-center bg-slate-100 p-1 rounded-xl no-print">
+                        <button type="button" id="btnCatBar" onclick="switchCategoryChartMode('bar')" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition-all cursor-pointer">
+                            میله‌ای
+                        </button>
+                        <button type="button" id="btnCatDoughnut" onclick="switchCategoryChartMode('doughnut')" class="px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer">
+                            حلقه‌ای
+                        </button>
+                    </div>
+                </div>
+                <div class="relative flex-1 min-h-[280px] w-full">
+                    <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+
+            <!-- نمودار ۳: وضعیت جریان نقدی و تراز مالی -->
+            <div class="lg:col-span-12 bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm flex flex-col print-break-inside-avoid">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900">نمودار وضعیت جریان نقدی و تراز سود و زیان</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">مقایسه دریافتی نقدی، پرداختی نقدی، موجودی نقد فعلی و سود (زیان) خالص پروژه</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">تحلیل نقدینگی</span>
+                </div>
+                <div class="relative h-[260px] w-full">
+                    <canvas id="cashFlowChart"></canvas>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- بخش ۳: جداول تفصیلی قابل جستجو و فیلتر -->
+        <section aria-label="جداول تفصیلی" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+
+            <!-- نوار تب‌ها -->
+            <div class="bg-slate-50/80 border-b border-slate-200 px-4 sm:px-6 pt-3 flex items-center gap-1 sm:gap-2 overflow-x-auto no-print">
+                <button type="button" id="tabBtn-expenses" onclick="switchTab('expenses')" class="px-4 py-3 text-xs sm:text-sm font-bold border-b-2 border-blue-600 text-blue-700 bg-white rounded-t-xl flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap">
+                    <i data-lucide="receipt" class="w-4 h-4"></i>
+                    <span>برگه هزینه‌ها</span>
+                    <span id="badgeExpensesCount" class="px-2 py-0.5 text-[11px] rounded-full bg-blue-50 text-blue-700">۰</span>
+                </button>
+
+                <button type="button" id="tabBtn-revenues" onclick="switchTab('revenues')" class="px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap">
+                    <i data-lucide="building" class="w-4 h-4"></i>
+                    <span>برگه درآمدها</span>
+                    <span id="badgeRevenuesCount" class="px-2 py-0.5 text-[11px] rounded-full bg-slate-200/70 text-slate-700">۰</span>
+                </button>
+
+                <button type="button" id="tabBtn-summary" onclick="switchTab('summary')" class="px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap">
+                    <i data-lucide="pie-chart" class="w-4 h-4"></i>
+                    <span>خلاصه مالی و دسته‌بندی هزینه‌ها</span>
+                </button>
+            </div>
+
+            <!-- محتوای تب ۱: جدول هزینه‌ها -->
+            <div id="tabContent-expenses" class="p-5 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 no-print">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div class="relative w-full sm:w-64">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="expenseSearchInput" oninput="renderExpensesTable()" placeholder="جستجو در شرح، دسته یا توضیحات..."
+                                   class="w-full pr-9 pl-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                        </div>
+
+                        <select id="expenseCategoryFilter" onchange="renderExpensesTable()" class="bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="ALL">همه سرفصل‌ها (۹ دسته)</option>
+                            <option value="زمین">زمین</option>
+                            <option value="مجوز و طراحی">مجوز و طراحی</option>
+                            <option value="گودبرداری و فونداسیون">گودبرداری و فونداسیون</option>
+                            <option value="اسکلت">اسکلت</option>
+                            <option value="سفت‌کاری">سفت‌کاری</option>
+                            <option value="تأسیسات">تأسیسات</option>
+                            <option value="نازک‌کاری">نازک‌کاری</option>
+                            <option value="انشعابات">انشعابات</option>
+                            <option value="متفرقه">متفرقه</option>
+                        </select>
+                    </div>
+
+                    <label class="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 cursor-pointer select-none">
+                        <input type="checkbox" id="onlyNonZeroExpenses" onchange="renderExpensesTable()" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300" />
+                        <span>فقط ردیف‌های دارای مبلغ</span>
+                    </label>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-right border-collapse text-xs sm:text-sm">
+                        <thead class="bg-navy-900 text-white">
+                            <tr>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">ردیف</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">دسته</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">شرح هزینه</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">واحد</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">مقدار</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">فی (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">مبلغ کل (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">تاریخ</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">پرداخت‌شده (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">مانده (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">توضیحات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="expensesTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+                        <tfoot id="expensesTableFoot" class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300"></tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- محتوای تب ۲: جدول درآمدها -->
+            <div id="tabContent-revenues" class="hidden p-5 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 no-print">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div class="relative w-full sm:w-64">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="revenueSearchInput" oninput="renderRevenuesTable()" placeholder="جستجو در واحد، خریدار یا توضیحات..."
+                                   class="w-full pr-9 pl-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                        </div>
+
+                        <select id="revenueStatusFilter" onchange="renderRevenuesTable()" class="bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="ALL">همه وضعیت‌ها</option>
+                            <option value="فروخته">فروخته شده</option>
+                            <option value="موجود">موجود</option>
+                            <option value="رزرو">رزرو</option>
+                        </select>
+                    </div>
+
+                    <label class="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 cursor-pointer select-none">
+                        <input type="checkbox" id="onlyNonZeroRevenues" onchange="renderRevenuesTable()" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300" />
+                        <span>فقط ردیف‌های دارای مبلغ فروش</span>
+                    </label>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-right border-collapse text-xs sm:text-sm">
+                        <thead class="bg-navy-900 text-white">
+                            <tr>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">ردیف</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">نوع</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">طبقه / شماره واحد</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">متراژ (متر)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">قیمت هر متر (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">مبلغ فروش (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">وضعیت</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">خریدار</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">دریافت‌شده (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">مانده (تومان)</th>
+                                <th class="px-3.5 py-3 font-semibold whitespace-nowrap">توضیحات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="revenuesTableBody" class="divide-y divide-slate-200 bg-white"></tbody>
+                        <tfoot id="revenuesTableFoot" class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300"></tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- محتوای تب ۳: خلاصه مالی و دسته‌بندی هزینه‌ها -->
+            <div id="tabContent-summary" class="hidden p-5">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- جدول شاخص‌های کلیدی برگه خلاصه -->
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="bg-navy-900 text-white px-4 py-3 font-bold text-sm flex items-center justify-between">
+                            <span>شاخص‌های کلیدی مالی پروژه</span>
+                            <span class="text-xs font-normal text-slate-300">برگه خلاصه</span>
+                        </div>
+                        <table class="w-full text-right text-xs sm:text-sm divide-y divide-slate-200">
+                            <tbody id="summaryIndicatorsBody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- جدول تفکیک ۹ سرفصل هزینه -->
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="bg-navy-900 text-white px-4 py-3 font-bold text-sm flex items-center justify-between">
+                            <span>تفکیک ۹ سرفصل هزینه پروژه</span>
+                            <span class="text-xs font-normal text-slate-300">سهم درصدی از کل</span>
+                        </div>
+                        <table class="w-full text-right text-xs sm:text-sm divide-y divide-slate-200">
+                            <thead class="bg-slate-100 text-slate-700 font-bold">
+                                <tr>
+                                    <th class="px-4 py-2.5">سرفصل هزینه</th>
+                                    <th class="px-4 py-2.5">مبلغ کل (تومان)</th>
+                                    <th class="px-4 py-2.5">سهم از کل</th>
+                                </tr>
+                            </thead>
+                            <tbody id="summaryCategoriesBody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- فوتر -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+            <span>داشبورد مدیریتی مالی پروژه ساختمانی • همگام با Google Sheets</span>
+            <span id="sheetIdFooter" dir="ltr" class="font-mono text-slate-400">ID: 1pbjIgO27XCGILbfXs_YD73ricGkvyaYoaxdD8OHbLaw</span>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * ثابت‌ها و تنظیمات اولیه داشبورد مالی پروژه ساختمانی
+         */
+        const DEFAULT_SHEET_URL = "https://docs.google.com/spreadsheets/d/1pbjIgO27XCGILbfXs_YD73ricGkvyaYoaxdD8OHbLaw/edit?gid=0#gid=0";
+        const DEFAULT_SHEET_ID = "1pbjIgO27XCGILbfXs_YD73ricGkvyaYoaxdD8OHbLaw";
+        const STORAGE_KEY = "construction_dashboard_sheet_url_v2";
+
+        const NINE_CATEGORIES = [
+            "زمین",
+            "مجوز و طراحی",
+            "گودبرداری و فونداسیون",
+            "اسکلت",
+            "سفت‌کاری",
+            "تأسیسات",
+            "نازک‌کاری",
+            "انشعابات",
+            "متفرقه"
+        ];
+
+        /**
+         * داده‌های اولیه Fallback در صورت خصوصی بودن فایل شیت یا بروز خطای شبکه
+         */
+        const FALLBACK_DATA = {
+            summaryMetrics: {
+                totalArea: 0,
+                totalExpense: 3000000000,
+                paidExpense: 1000000000,
+                remainingExpense: 2000000000,
+                totalRevenue: 2250000000,
+                receivedRevenue: 500000000,
+                remainingRevenue: 1750000000,
+                profitLoss: -750000000,
+                profitMargin: -33.3,
+                roi: -25.0,
+                costPerMeter: 0,
+                cashBalance: -500000000
+            },
+            categoryTotals: [
+                { category: "زمین", amount: 3000000000, share: 100 },
+                { category: "مجوز و طراحی", amount: 0, share: 0 },
+                { category: "گودبرداری و فونداسیون", amount: 0, share: 0 },
+                { category: "اسکلت", amount: 0, share: 0 },
+                { category: "سفت‌کاری", amount: 0, share: 0 },
+                { category: "تأسیسات", amount: 0, share: 0 },
+                { category: "نازک‌کاری", amount: 0, share: 0 },
+                { category: "انشعابات", amount: 0, share: 0 },
+                { category: "متفرقه", amount: 0, share: 0 }
+            ],
+            expenses: [
+                { rowNum: 1, category: "زمین", description: "خرید زمین", unit: "متر مربع", quantity: 200, unitPrice: 15000000, totalAmount: 3000000000, date: "1405/09/01", paidAmount: 1000000000, remainingAmount: 2000000000, notes: "" },
+                { rowNum: 2, category: "مجوز و طراحی", description: "پروانه ساخت و نقشه‌های معماری و سازه", unit: "پروژه", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" },
+                { rowNum: 3, category: "گودبرداری و فونداسیون", description: "خاک‌برداری، نیلینگ و اجرای فونداسیون", unit: "متر مکعب", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" },
+                { rowNum: 4, category: "اسکلت", description: "اجرای اسکلت بتنی / فلزی و سقف‌ها", unit: "تن / متر", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" },
+                { rowNum: 5, category: "سفت‌کاری", description: "دیوارچینی، شیب‌بندی و عایق‌کاری", unit: "متر مربع", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" },
+                { rowNum: 6, category: "تأسیسات", description: "لوله‌کشی آب، فاضلاب، برق و مکانیکال", unit: "واحد", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" },
+                { rowNum: 7, category: "نازک‌کاری", description: "سرامیک، گچ‌کاری، نما، درب و پنجره", unit: "متر مربع", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" },
+                { rowNum: 8, category: "انشعابات", description: "امتیاز آب، برق، گاز و تلفن", unit: "انشعاب", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" },
+                { rowNum: 9, category: "متفرقه", description: "هزینه‌های کارگاهی، نگهبانی و پیش‌بینی‌نشده", unit: "مورد", quantity: 0, unitPrice: 0, totalAmount: 0, date: "", paidAmount: 0, remainingAmount: 0, notes: "" }
+            ],
+            revenues: [
+                { rowNum: 1, type: "آپارتمان", unitNumber: "طبقه ۱، واحد ۱", area: 90, pricePerMeter: 25000000, totalAmount: 2250000000, status: "فروخته", buyer: "خریدار واحد ۱", receivedAmount: 500000000, remainingAmount: 1750000000, notes: "" }
+            ]
+        };
+
+        // وضعیت جاری برنامه و نمونه‌های Chart.js
+        let appState = JSON.parse(JSON.stringify(FALLBACK_DATA));
+        let comparisonChart = null;
+        let categoryChart = null;
+        let cashFlowChart = null;
+        let categoryChartMode = "bar";
+
+        // تنظیمات عمومی فونت Chart.js
+        Chart.defaults.font.family = "'Vazirmatn', sans-serif";
+        Chart.defaults.color = "#64748b";
+
+        /**
+         * مقداردهی اولیه پس از بارگذاری صفحه
+         */
+        window.addEventListener("DOMContentLoaded", () => {
+            try {
+                if (window.lucide) {
+                    lucide.createIcons();
+                }
+                const savedUrl = localStorage.getItem(STORAGE_KEY) || DEFAULT_SHEET_URL;
+                document.getElementById("sheetUrlInput").value = savedUrl;
+                updateExternalLinks(savedUrl);
+
+                renderAllDashboard();
+                fetchAllSheetsData();
+            } catch (err) {
+                console.error("خطا در راه‌اندازی اولیه داشبورد:", err);
+                showAlert("error", "خطا در راه‌اندازی اولیه", "امکان بارگذاری اولیه داشبورد وجود نداشت.");
+            }
+        });
+
+        /**
+         * کنترل پنل تنظیمات و ذخیره لینک
+         */
+        function toggleSettingsPanel() {
+            document.getElementById("settingsPanel").classList.toggle("hidden");
+        }
+
+        function saveAndFetchUrl() {
+            const rawInput = document.getElementById("sheetUrlInput").value.trim();
+            if (!rawInput) {
+                showAlert("error", "آدرس نامعتبر", "لطفاً آدرس یا شناسه فایل گوگل شیت را وارد کنید.");
+                return;
+            }
+            localStorage.setItem(STORAGE_KEY, rawInput);
+            updateExternalLinks(rawInput);
+            fetchAllSheetsData();
+        }
+
+        function resetToDefaultUrl() {
+            document.getElementById("sheetUrlInput").value = DEFAULT_SHEET_URL;
+            localStorage.setItem(STORAGE_KEY, DEFAULT_SHEET_URL);
+            updateExternalLinks(DEFAULT_SHEET_URL);
+            fetchAllSheetsData();
+        }
+
+        function extractSheetId(input) {
+            if (!input) return DEFAULT_SHEET_ID;
+            const match = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+            if (match && match[1]) return match[1];
+            const idOnly = input.trim();
+            if (/^[a-zA-Z0-9-_]{20,}$/.test(idOnly)) return idOnly;
+            return DEFAULT_SHEET_ID;
+        }
+
+        function updateExternalLinks(urlInput) {
+            const sheetId = extractSheetId(urlInput);
+            const href = urlInput.startsWith("http")
+                ? urlInput
+                : `https://docs.google.com/spreadsheets/d/${sheetId}/edit?gid=0#gid=0`;
+            document.getElementById("openSheetExternalLink").href = href;
+            document.getElementById("sheetIdFooter").textContent = `ID: ${sheetId}`;
+        }
+
+        /**
+         * چاپ گزارش مدیریتی
+         */
+        function printReport() {
+            const now = new Date();
+            const dateStr = now.toLocaleDateString("fa-IR");
+            const timeStr = now.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
+            const sheetId = extractSheetId(document.getElementById("sheetUrlInput").value.trim());
+            document.getElementById("printMetaText").textContent =
+                `تاریخ گزارش: ${dateStr} - ساعت ${timeStr} | شناسه فایل شیت: ${sheetId}`;
+            window.print();
+        }
+
+        /**
+         * تبدیل ارقام فارسی/عربی به لاتین و پارس ایمن اعداد
+         */
+        function normalizeDigits(str) {
+            if (str === null || str === undefined) return "";
+            return String(str)
+                .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
+                .replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+        }
+
+        function parseNumber(val) {
+            if (typeof val === "number") return Number.isNaN(val) ? 0 : val;
+            if (val === null || val === undefined || val === "") return 0;
+            const norm = normalizeDigits(val).trim();
+            const isParenNeg = /^\(.*\)$/.test(norm);
+            const cleaned = norm
+                .replace(/[(),،\s]/g, "")
+                .replace(/تومان|ریال|متر|مربع|%|٪/g, "");
+            const parsed = parseFloat(cleaned);
+            if (Number.isNaN(parsed)) return 0;
+            return isParenNeg ? -Math.abs(parsed) : parsed;
+        }
+
+        /**
+         * پارس پاسخ Google Visualization JSON (gviz/tq?tqx=out:json)
+         */
+        function parseGvizJson(text) {
+            const match = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\);?\s*$/);
+            if (!match) throw new Error("INVALID_GVIZ_JSON");
+            const parsed = JSON.parse(match[1]);
+            if (parsed.status === "error") throw new Error("GVIZ_STATUS_ERROR");
+
+            const cols = (parsed.table && parsed.table.cols) || [];
+            const rows = (parsed.table && parsed.table.rows) || [];
+            const matrix = [];
+
+            const headerLabels = cols.map((c) => (c && c.label ? String(c.label).trim() : ""));
+            if (headerLabels.some((h) => h !== "")) {
+                matrix.push(headerLabels);
+            }
+
+            rows.forEach((r) => {
+                const rowCells = (r && r.c) || [];
+                const rowArr = rowCells.map((cell) => {
+                    if (!cell) return "";
+                    if (cell.v !== null && cell.v !== undefined) {
+                        if (typeof cell.v === "string" && cell.v.startsWith("Date(") && cell.f) {
+                            return cell.f;
+                        }
+                        return cell.v;
+                    }
+                    return cell.f || "";
+                });
+                matrix.push(rowArr);
+            });
+
+            return matrix;
+        }
+
+        /**
+         * پارس استاندارد متن CSV
+         */
+        function parseCsvText(csvText) {
+            const rows = [];
+            let currentRow = [];
+            let currentCell = "";
+            let inQuotes = false;
+
+            for (let i = 0; i < csvText.length; i++) {
+                const ch = csvText[i];
+                const next = csvText[i + 1];
+
+                if (inQuotes) {
+                    if (ch === '"' && next === '"') {
+                        currentCell += '"';
+                        i++;
+                    } else if (ch === '"') {
+                        inQuotes = false;
+                    } else {
+                        currentCell += ch;
+                    }
+                } else {
+                    if (ch === '"') {
+                        inQuotes = true;
+                    } else if (ch === ",") {
+                        currentRow.push(currentCell.trim());
+                        currentCell = "";
+                    } else if (ch === "\r" && next === "\n") {
+                        currentRow.push(currentCell.trim());
+                        rows.push(currentRow);
+                        currentRow = [];
+                        currentCell = "";
+                        i++;
+                    } else if (ch === "\n" || ch === "\r") {
+                        currentRow.push(currentCell.trim());
+                        rows.push(currentRow);
+                        currentRow = [];
+                        currentCell = "";
+                    } else {
+                        currentCell += ch;
+                    }
+                }
+            }
+
+            if (currentCell !== "" || currentRow.length > 0) {
+                currentRow.push(currentCell.trim());
+                rows.push(currentRow);
+            }
+            return rows;
+        }
+
+        /**
+         * واکشی یک برگه از گوگل شیت با تلاش JSON/gviz و Fallback به CSV
+         */
+        async function fetchSingleSheet(sheetId, sheetName) {
+            const cacheBuster = Date.now();
+            const encodedName = encodeURIComponent(sheetName);
+            const jsonUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json&sheet=${encodedName}&_=${cacheBuster}`;
+
+            try {
+                const response = await fetch(jsonUrl);
+                if (!response.ok) throw new Error(`HTTP_${response.status}`);
+                const text = await response.text();
+                const trimmed = text.trim();
+                if (trimmed.startsWith("<!DOCTYPE html>") || trimmed.startsWith("<html") || trimmed.includes("Sign in - Google Accounts")) {
+                    throw new Error("SHEET_NOT_PUBLIC");
+                }
+                return parseGvizJson(text);
+            } catch (jsonErr) {
+                const csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodedName}&_=${cacheBuster}`;
+                const csvRes = await fetch(csvUrl);
+                if (!csvRes.ok) throw new Error(`CSV_HTTP_${csvRes.status}`);
+                const csvText = await csvRes.text();
+                const trimmedCsv = csvText.trim();
+                if (trimmedCsv.startsWith("<!DOCTYPE html>") || trimmedCsv.startsWith("<html") || trimmedCsv.includes("Sign in - Google Accounts")) {
+                    throw new Error("SHEET_NOT_PUBLIC");
+                }
+                return parseCsvText(csvText);
+            }
+        }
+
+        /**
+         * واکشی زنده هر سه برگه «خلاصه»، «هزینه‌ها» و «درآمدها» به همراه Fallback هوشمند
+         */
+        async function fetchAllSheetsData() {
+            const rawUrl = document.getElementById("sheetUrlInput").value.trim() || DEFAULT_SHEET_URL;
+            const sheetId = extractSheetId(rawUrl);
+
+            const refreshIcon = document.getElementById("refreshIcon");
+            const refreshBtn = document.getElementById("refreshBtn");
+
+            refreshIcon.classList.add("spin-anim");
+            refreshBtn.disabled = true;
+            setConnectionStatus("loading", "در حال واکشی از گوگل شیت...");
+
+            try {
+                const [summaryMatrix, expensesMatrix, revenuesMatrix] = await Promise.all([
+                    fetchSingleSheet(sheetId, "خلاصه"),
+                    fetchSingleSheet(sheetId, "هزینه‌ها"),
+                    fetchSingleSheet(sheetId, "درآمدها")
+                ]);
+
+                const parsedExpenses = parseExpensesMatrix(expensesMatrix);
+                const parsedRevenues = parseRevenuesMatrix(revenuesMatrix);
+                const parsedSummary = parseSummaryMatrix(summaryMatrix, parsedExpenses, parsedRevenues);
+
+                appState = {
+                    summaryMetrics: parsedSummary.metrics,
+                    categoryTotals: parsedSummary.categories,
+                    expenses: parsedExpenses.length > 0 ? parsedExpenses : FALLBACK_DATA.expenses,
+                    revenues: parsedRevenues.length > 0 ? parsedRevenues : FALLBACK_DATA.revenues
+                };
+
+                renderAllDashboard();
+                setConnectionStatus("live", "متصل زنده به گوگل شیت");
+                updateLastUpdated();
+                hideAlert();
+            } catch (err) {
+                console.warn("بازگشت به داده‌های اولیه (Fallback):", err);
+                appState = JSON.parse(JSON.stringify(FALLBACK_DATA));
+                renderAllDashboard();
+                setConnectionStatus("fallback", "داده‌های اولیه (Fallback)");
+                updateLastUpdated();
+
+                const isPrivateOrAuth = err && (err.message === "SHEET_NOT_PUBLIC" || String(err.message).includes("401") || String(err.message).includes("403"));
+                showAlert(
+                    "warning",
+                    isPrivateOrAuth ? "دسترسی به شیت عمومی نیست — نمایش داده‌های اولیه" : "عدم امکان دریافت زنده — نمایش داده‌های اولیه",
+                    "در حال حاضر داده‌های اولیه پروژه ساختمانی نمایش داده می‌شوند. برای دریافت خودکار تغییرات از گوگل شیت، در شیت روی دکمه Share کلیک کرده و دسترسی را روی «Anyone with the link (Viewer)» قرار دهید و سپس دکمه «به‌روزرسانی داده‌ها از گوگل شیت» را بزنید."
+                );
+            } finally {
+                refreshIcon.classList.remove("spin-anim");
+                refreshBtn.disabled = false;
+            }
+        }
+
+        /**
+         * پارس ماتریس برگه «هزینه‌ها»
+         */
+        function parseExpensesMatrix(matrix) {
+            if (!Array.isArray(matrix) || matrix.length === 0) return [];
+
+            let headerIdx = matrix.findIndex((row) =>
+                Array.isArray(row) && row.some((cell) => String(cell).includes("شرح هزینه") || String(cell).includes("دسته"))
+            );
+            if (headerIdx === -1) headerIdx = 0;
+
+            const list = [];
+            for (let i = headerIdx + 1; i < matrix.length; i++) {
+                const r = matrix[i];
+                if (!Array.isArray(r) || r.length < 3) continue;
+
+                const category = String(r[1] || "").trim();
+                const description = String(r[2] || "").trim();
+                const totalAmount = parseNumber(r[6]);
+                const paidAmount = parseNumber(r[8]);
+
+                if (category === "جمع" || category === "جمع کل" || (!category && !description && totalAmount === 0)) {
+                    continue;
+                }
+
+                const remainingAmount = r[9] !== undefined && r[9] !== ""
+                    ? parseNumber(r[9])
+                    : totalAmount - paidAmount;
+
+                list.push({
+                    rowNum: parseNumber(r[0]) || list.length + 1,
+                    category: category || "متفرقه",
+                    description: description || "—",
+                    unit: String(r[3] || "").trim(),
+                    quantity: parseNumber(r[4]),
+                    unitPrice: parseNumber(r[5]),
+                    totalAmount,
+                    date: String(r[7] || "").trim(),
+                    paidAmount,
+                    remainingAmount,
+                    notes: String(r[10] || "").trim()
+                });
+            }
+            return list;
+        }
+
+        /**
+         * پارس ماتریس برگه «درآمدها»
+         */
+        function parseRevenuesMatrix(matrix) {
+            if (!Array.isArray(matrix) || matrix.length === 0) return [];
+
+            let headerIdx = matrix.findIndex((row) =>
+                Array.isArray(row) && row.some((cell) => String(cell).includes("شماره واحد") || String(cell).includes("مبلغ فروش") || String(cell).includes("خریدار"))
+            );
+            if (headerIdx === -1) headerIdx = 0;
+
+            const list = [];
+            for (let i = headerIdx + 1; i < matrix.length; i++) {
+                const r = matrix[i];
+                if (!Array.isArray(r) || r.length < 3) continue;
+
+                const type = String(r[1] || "").trim();
+                const unitNumber = String(r[2] || "").trim();
+                const totalAmount = parseNumber(r[5]);
+                const receivedAmount = parseNumber(r[8]);
+
+                if (type === "جمع" || type === "جمع کل" || (!type && !unitNumber && totalAmount === 0)) {
+                    continue;
+                }
+
+                const remainingAmount = r[9] !== undefined && r[9] !== ""
+                    ? parseNumber(r[9])
+                    : totalAmount - receivedAmount;
+
+                list.push({
+                    rowNum: parseNumber(r[0]) || list.length + 1,
+                    type: type || "واحد",
+                    unitNumber: unitNumber || "—",
+                    area: parseNumber(r[3]),
+                    pricePerMeter: parseNumber(r[4]),
+                    totalAmount,
+                    status: String(r[6] || "").trim() || "نامشخص",
+                    buyer: String(r[7] || "").trim() || "—",
+                    receivedAmount,
+                    remainingAmount,
+                    notes: String(r[10] || "").trim()
+                });
+            }
+            return list;
+        }
+
+        /**
+         * پارس ماتریس برگه «خلاصه» و محاسبه شاخص‌های تکمیلی
+         */
+        function parseSummaryMatrix(matrix, expensesList, revenuesList) {
+            const calcTotalExp = expensesList.reduce((acc, item) => acc + item.totalAmount, 0);
+            const calcPaidExp = expensesList.reduce((acc, item) => acc + item.paidAmount, 0);
+            const calcRemExp = expensesList.reduce((acc, item) => acc + item.remainingAmount, 0);
+
+            const calcTotalRev = revenuesList.reduce((acc, item) => acc + item.totalAmount, 0);
+            const calcRecRev = revenuesList.reduce((acc, item) => acc + item.receivedAmount, 0);
+            const calcRemRev = revenuesList.reduce((acc, item) => acc + item.remainingAmount, 0);
+
+            const metrics = {
+                totalArea: 0,
+                totalExpense: calcTotalExp,
+                paidExpense: calcPaidExp,
+                remainingExpense: calcRemExp,
+                totalRevenue: calcTotalRev,
+                receivedRevenue: calcRecRev,
+                remainingRevenue: calcRemRev,
+                profitLoss: calcTotalRev - calcTotalExp,
+                profitMargin: calcTotalRev > 0 ? ((calcTotalRev - calcTotalExp) / calcTotalRev) * 100 : 0,
+                roi: calcTotalExp > 0 ? ((calcTotalRev - calcTotalExp) / calcTotalExp) * 100 : 0,
+                costPerMeter: 0,
+                cashBalance: calcRecRev - calcPaidExp
+            };
+
+            const catMap = {};
+            NINE_CATEGORIES.forEach((c) => (catMap[c] = 0));
+            expensesList.forEach((item) => {
+                if (catMap[item.category] !== undefined) {
+                    catMap[item.category] += item.totalAmount;
+                } else {
+                    catMap["متفرقه"] += item.totalAmount;
+                }
+            });
+
+            if (Array.isArray(matrix) && matrix.length > 0) {
+                matrix.forEach((row) => {
+                    if (!Array.isArray(row)) return;
+                    const labelA = String(row[0] || "").trim();
+                    const valB = row[1];
+
+                    if (labelA.includes("زیربنای کل")) metrics.totalArea = parseNumber(valB);
+                    else if (labelA.includes("جمع کل هزینه‌ها")) metrics.totalExpense = parseNumber(valB);
+                    else if (labelA.includes("هزینه پرداخت‌شده")) metrics.paidExpense = parseNumber(valB);
+                    else if (labelA.includes("هزینه باقی‌مانده")) metrics.remainingExpense = parseNumber(valB);
+                    else if (labelA.includes("جمع کل درآمد")) metrics.totalRevenue = parseNumber(valB);
+                    else if (labelA.includes("درآمد دریافت‌شده")) metrics.receivedRevenue = parseNumber(valB);
+                    else if (labelA.includes("درآمد باقی‌مانده")) metrics.remainingRevenue = parseNumber(valB);
+                    else if (labelA.includes("سود (زیان)")) metrics.profitLoss = parseNumber(valB);
+                    else if (labelA.includes("حاشیه سود")) {
+                        const rawM = parseNumber(valB);
+                        metrics.profitMargin = Math.abs(rawM) <= 1 && String(valB).includes(".") && !String(valB).includes("%") && !String(valB).includes("٪")
+                            ? rawM * 100
+                            : rawM;
+                    } else if (labelA.includes("بازده سرمایه")) {
+                        const rawR = parseNumber(valB);
+                        metrics.roi = Math.abs(rawR) <= 1 && String(valB).includes(".") && !String(valB).includes("%") && !String(valB).includes("٪")
+                            ? rawR * 100
+                            : rawR;
+                    } else if (labelA.includes("هزینه تمام‌شده هر متر")) metrics.costPerMeter = parseNumber(valB);
+                    else if (labelA.includes("موجودی نقد")) metrics.cashBalance = parseNumber(valB);
+
+                    const catLabelD = String(row[3] || "").trim();
+                    if (NINE_CATEGORIES.includes(catLabelD)) {
+                        catMap[catLabelD] = parseNumber(row[4]);
+                    }
+                });
+            }
+
+            if (metrics.totalArea > 0 && metrics.costPerMeter === 0) {
+                metrics.costPerMeter = Math.round(metrics.totalExpense / metrics.totalArea);
+            }
+
+            const totalCatSum = Object.values(catMap).reduce((a, b) => a + b, 0);
+            const categories = NINE_CATEGORIES.map((category) => ({
+                category,
+                amount: catMap[category],
+                share: totalCatSum > 0 ? (catMap[category] / totalCatSum) * 100 : 0
+            }));
+
+            return { metrics, categories };
+        }
+
+        /**
+         * رندر کامل تمام بخش‌های داشبورد
+         */
+        function renderAllDashboard() {
+            renderKPIs();
+            renderAllCharts();
+            renderExpensesTable();
+            renderRevenuesTable();
+            renderSummaryTab();
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+        }
+
+        /**
+         * رندر کارت‌های شاخص کلیدی (KPI)
+         */
+        function renderKPIs() {
+            const m = appState.summaryMetrics;
+
+            // هزینه‌ها
+            document.getElementById("kpiTotalExpense").textContent = formatAbsNumber(m.totalExpense);
+            document.getElementById("kpiPaidExpense").textContent = formatAbsNumber(m.paidExpense);
+            document.getElementById("kpiRemainingExpense").textContent = `${formatAbsNumber(m.remainingExpense)} تومان`;
+            const expPct = m.totalExpense > 0 ? Math.min(100, Math.max(0, (m.paidExpense / m.totalExpense) * 100)) : 0;
+            document.getElementById("kpiPaidExpensePct").textContent = `${toPersianDigits(expPct.toFixed(1))}٪`;
+            document.getElementById("expenseProgressBar").style.width = `${expPct}%`;
+
+            // درآمدها
+            document.getElementById("kpiTotalRevenue").textContent = formatAbsNumber(m.totalRevenue);
+            document.getElementById("kpiReceivedRevenue").textContent = formatAbsNumber(m.receivedRevenue);
+            document.getElementById("kpiRemainingRevenue").textContent = `${formatAbsNumber(m.remainingRevenue)} تومان`;
+            const revPct = m.totalRevenue > 0 ? Math.min(100, Math.max(0, (m.receivedRevenue / m.totalRevenue) * 100)) : 0;
+            document.getElementById("kpiReceivedRevenuePct").textContent = `${toPersianDigits(revPct.toFixed(1))}٪`;
+            document.getElementById("revenueProgressBar").style.width = `${revPct}%`;
+
+            // سود / زیان، حاشیه سود و بازده سرمایه
+            const isProfit = m.profitLoss >= 0;
+            const profitEl = document.getElementById("kpiProfitLoss");
+            const marginEl = document.getElementById("kpiProfitMargin");
+            const roiEl = document.getElementById("kpiRoi");
+            const profitIconBox = document.getElementById("profitIconBox");
+
+            profitEl.textContent = formatSignedNumber(m.profitLoss);
+            marginEl.textContent = `${formatSignedDecimal(m.profitMargin)}٪`;
+            roiEl.textContent = `${formatSignedDecimal(m.roi)}٪`;
+
+            const profitColorClass = isProfit ? "text-emerald-600" : "text-rose-600";
+            profitEl.className = `text-xl sm:text-2xl font-black ${profitColorClass} text-right`;
+            marginEl.className = `text-xs sm:text-sm font-extrabold ${profitColorClass}`;
+            roiEl.className = `text-xs sm:text-sm font-extrabold ${profitColorClass}`;
+            profitIconBox.className = isProfit
+                ? "w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"
+                : "w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center";
+
+            // موجودی نقد و زیربنا
+            const cashEl = document.getElementById("kpiCashFlow");
+            const cashIconBox = document.getElementById("cashIconBox");
+            const isCashPositive = m.cashBalance >= 0;
+
+            cashEl.textContent = formatSignedNumber(m.cashBalance);
+            cashEl.className = `text-xl sm:text-2xl font-black ${isCashPositive ? "text-emerald-600" : "text-rose-600"} text-right`;
+            cashIconBox.className = isCashPositive
+                ? "w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"
+                : "w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center";
+
+            document.getElementById("kpiTotalArea").textContent = m.totalArea > 0
+                ? `${formatAbsNumber(m.totalArea)} متر مربع`
+                : "ثبت نشده";
+            document.getElementById("kpiCostPerMeter").textContent = m.costPerMeter > 0
+                ? `${formatAbsNumber(m.costPerMeter)} تومان`
+                : "—";
+        }
+
+        /**
+         * رسم و به‌روزرسانی هر سه نمودار Chart.js
+         */
+        function renderAllCharts() {
+            const m = appState.summaryMetrics;
+
+            // ۱. نمودار مقایسه هزینه‌ها و درآمدها
+            const ctxComp = document.getElementById("comparisonChart").getContext("2d");
+            if (comparisonChart) comparisonChart.destroy();
+
+            comparisonChart = new Chart(ctxComp, {
+                type: "bar",
+                data: {
+                    labels: ["مبلغ کل", "پرداخت‌شده / دریافت‌شده", "باقی‌مانده"],
+                    datasets: [
+                        {
+                            label: "هزینه‌های پروژه",
+                            data: [m.totalExpense, m.paidExpense, m.remainingExpense],
+                            backgroundColor: "rgba(225, 29, 72, 0.85)",
+                            borderColor: "#e11d48",
+                            borderWidth: 1,
+                            borderRadius: 8
+                        },
+                        {
+                            label: "درآمدها / ارزش فروش",
+                            data: [m.totalRevenue, m.receivedRevenue, m.remainingRevenue],
+                            backgroundColor: "rgba(37, 99, 235, 0.85)",
+                            borderColor: "#2563eb",
+                            borderWidth: 1,
+                            borderRadius: 8
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: "top",
+                            rtl: true,
+                            labels: { usePointStyle: true, padding: 14 }
+                        },
+                        tooltip: {
+                            rtl: true,
+                            backgroundColor: "#0f172a",
+                            padding: 12,
+                            cornerRadius: 10,
+                            callbacks: {
+                                label: (ctx) => `${ctx.dataset.label}: ${formatSignedNumber(ctx.raw)} تومان`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: "#f1f5f9" },
+                            ticks: { callback: (val) => formatCompactToman(val) }
+                        }
+                    }
+                }
+            });
+
+            // ۲. نمودار ۹ سرفصل هزینه
+            renderCategoryChart();
+
+            // ۳. نمودار وضعیت جریان نقدی و سود/زیان
+            const ctxCash = document.getElementById("cashFlowChart").getContext("2d");
+            if (cashFlowChart) cashFlowChart.destroy();
+
+            const cashValues = [m.receivedRevenue, m.paidExpense, m.cashBalance, m.profitLoss];
+            const cashColors = [
+                "rgba(16, 185, 129, 0.85)",
+                "rgba(244, 63, 94, 0.85)",
+                m.cashBalance >= 0 ? "rgba(37, 99, 235, 0.85)" : "rgba(225, 29, 72, 0.85)",
+                m.profitLoss >= 0 ? "rgba(5, 150, 105, 0.85)" : "rgba(190, 18, 60, 0.85)"
+            ];
+
+            cashFlowChart = new Chart(ctxCash, {
+                type: "bar",
+                data: {
+                    labels: [
+                        "درآمد دریافت‌شده (ورودی نقد)",
+                        "هزینه پرداخت‌شده (خروجی نقد)",
+                        "موجودی نقد فعلی",
+                        "سود (زیان) خالص پروژه"
+                    ],
+                    datasets: [
+                        {
+                            label: "مبلغ (تومان)",
+                            data: cashValues,
+                            backgroundColor: cashColors,
+                            borderRadius: 8,
+                            maxBarThickness: 72
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            rtl: true,
+                            backgroundColor: "#0f172a",
+                            padding: 12,
+                            cornerRadius: 10,
+                            callbacks: {
+                                label: (ctx) => `${ctx.label}: ${formatSignedNumber(ctx.raw)} تومان`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: {
+                            grid: { color: "#f1f5f9" },
+                            ticks: { callback: (val) => formatCompactToman(val) }
+                        }
+                    }
+                }
+            });
+        }
+
+        function switchCategoryChartMode(mode) {
+            categoryChartMode = mode;
+            const btnBar = document.getElementById("btnCatBar");
+            const btnDoughnut = document.getElementById("btnCatDoughnut");
+
+            if (mode === "bar") {
+                btnBar.className = "px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition-all cursor-pointer";
+                btnDoughnut.className = "px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer";
+            } else {
+                btnDoughnut.className = "px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition-all cursor-pointer";
+                btnBar.className = "px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer";
+            }
+            renderCategoryChart();
+        }
+
+        function renderCategoryChart() {
+            const ctxCat = document.getElementById("categoryChart").getContext("2d");
+            if (categoryChart) categoryChart.destroy();
+
+            const labels = appState.categoryTotals.map((c) => c.category);
+            const values = appState.categoryTotals.map((c) => c.amount);
+            const palette = [
+                "#1e3a8a", "#2563eb", "#0284c7", "#0d9488", "#10b981",
+                "#f59e0b", "#f97316", "#e11d48", "#64748b"
+            ];
+
+            if (categoryChartMode === "bar") {
+                categoryChart = new Chart(ctxCat, {
+                    type: "bar",
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                label: "مبلغ هزینه (تومان)",
+                                data: values,
+                                backgroundColor: palette,
+                                borderRadius: 6
+                            }
+                        ]
+                    },
+                    options: {
+                        indexAxis: "y",
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                rtl: true,
+                                backgroundColor: "#0f172a",
+                                padding: 12,
+                                cornerRadius: 10,
+                                callbacks: {
+                                    label: (ctx) => `${formatAbsNumber(ctx.raw)} تومان`
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                grid: { color: "#f1f5f9" },
+                                ticks: { callback: (val) => formatCompactToman(val) }
+                            },
+                            y: { grid: { display: false } }
+                        }
+                    }
+                });
+            } else {
+                categoryChart = new Chart(ctxCat, {
+                    type: "doughnut",
+                    data: {
+                        labels,
+                        datasets: [
+                            {
+                                data: values,
+                                backgroundColor: palette,
+                                borderWidth: 2,
+                                borderColor: "#ffffff",
+                                hoverOffset: 6
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: "58%",
+                        plugins: {
+                            legend: {
+                                position: "right",
+                                rtl: true,
+                                labels: { boxWidth: 11, padding: 10, font: { size: 11 } }
+                            },
+                            tooltip: {
+                                rtl: true,
+                                backgroundColor: "#0f172a",
+                                padding: 12,
+                                cornerRadius: 10,
+                                callbacks: {
+                                    label: (ctx) => {
+                                        const sum = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                        const pct = sum > 0 ? ((ctx.raw / sum) * 100).toFixed(1) : "0.0";
+                                        return `${ctx.label}: ${formatAbsNumber(ctx.raw)} تومان (${toPersianDigits(pct)}٪)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        /**
+         * تغییر تب‌های جداول
+         */
+        function switchTab(tabKey) {
+            ["expenses", "revenues", "summary"].forEach((key) => {
+                document.getElementById(`tabContent-${key}`).classList.add("hidden");
+                document.getElementById(`tabBtn-${key}`).className =
+                    "px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap";
+            });
+
+            document.getElementById(`tabContent-${tabKey}`).classList.remove("hidden");
+            document.getElementById(`tabBtn-${tabKey}`).className =
+                "px-4 py-3 text-xs sm:text-sm font-bold border-b-2 border-blue-600 text-blue-700 bg-white rounded-t-xl flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap";
+        }
+
+        /**
+         * رندر جدول برگه هزینه‌ها با جستجو و فیلتر
+         */
+        function renderExpensesTable() {
+            const query = normalizeDigits(document.getElementById("expenseSearchInput").value.trim().toLowerCase());
+            const categoryFilter = document.getElementById("expenseCategoryFilter").value;
+            const onlyNonZero = document.getElementById("onlyNonZeroExpenses").checked;
+
+            const filtered = appState.expenses.filter((item) => {
+                if (categoryFilter !== "ALL" && item.category !== categoryFilter) return false;
+                if (onlyNonZero && item.totalAmount === 0 && item.paidAmount === 0) return false;
+                if (query) {
+                    const haystack = normalizeDigits(`${item.category} ${item.description} ${item.notes} ${item.date}`).toLowerCase();
+                    if (!haystack.includes(query)) return false;
+                }
+                return true;
+            });
+
+            document.getElementById("badgeExpensesCount").textContent = toPersianDigits(filtered.length);
+
+            const tbody = document.getElementById("expensesTableBody");
+            const tfoot = document.getElementById("expensesTableFoot");
+            tbody.innerHTML = "";
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-8 text-center text-slate-400">موردی مطابق فیلتر انتخاب‌شده یافت نشد.</td></tr>`;
+                tfoot.innerHTML = "";
+                return;
+            }
+
+            let sumTotal = 0;
+            let sumPaid = 0;
+            let sumRem = 0;
+
+            filtered.forEach((item) => {
+                sumTotal += item.totalAmount;
+                sumPaid += item.paidAmount;
+                sumRem += item.remainingAmount;
+
+                const isZero = item.totalAmount === 0;
+                const tr = document.createElement("tr");
+                tr.className = isZero
+                    ? "text-slate-400 hover:bg-slate-50 transition-colors"
+                    : "text-slate-800 hover:bg-blue-50/40 transition-colors";
+
+                tr.innerHTML = `
+                    <td class="px-3.5 py-3 font-medium">${toPersianDigits(item.rowNum)}</td>
+                    <td class="px-3.5 py-3 whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${isZero ? "bg-slate-100 text-slate-500" : "bg-indigo-50 text-indigo-700"}">
+                            ${escapeHtml(item.category)}
+                        </span>
+                    </td>
+                    <td class="px-3.5 py-3 font-semibold ${isZero ? "" : "text-slate-900"}">${escapeHtml(item.description)}</td>
+                    <td class="px-3.5 py-3 whitespace-nowrap">${escapeHtml(item.unit || "—")}</td>
+                    <td class="px-3.5 py-3">${item.quantity > 0 ? formatAbsNumber(item.quantity) : "۰"}</td>
+                    <td class="px-3.5 py-3">${item.unitPrice > 0 ? formatAbsNumber(item.unitPrice) : "۰"}</td>
+                    <td class="px-3.5 py-3 font-bold ${isZero ? "" : "text-slate-900"}">${formatAbsNumber(item.totalAmount)}</td>
+                    <td class="px-3.5 py-3 whitespace-nowrap text-xs">${escapeHtml(toPersianDigits(item.date || "—"))}</td>
+                    <td class="px-3.5 py-3 font-semibold ${item.paidAmount > 0 ? "text-emerald-700" : ""}">${formatAbsNumber(item.paidAmount)}</td>
+                    <td class="px-3.5 py-3 font-semibold ${item.remainingAmount > 0 ? "text-rose-600" : ""}">${formatAbsNumber(item.remainingAmount)}</td>
+                    <td class="px-3.5 py-3 text-xs text-slate-500">${escapeHtml(item.notes || "—")}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            tfoot.innerHTML = `
+                <tr>
+                    <td colspan="6" class="px-3.5 py-3.5 text-left">جمع کل:</td>
+                    <td class="px-3.5 py-3.5 text-slate-900">${formatAbsNumber(sumTotal)}</td>
+                    <td></td>
+                    <td class="px-3.5 py-3.5 text-emerald-700">${formatAbsNumber(sumPaid)}</td>
+                    <td class="px-3.5 py-3.5 text-rose-700">${formatAbsNumber(sumRem)}</td>
+                    <td></td>
+                </tr>
+            `;
+        }
+
+        /**
+         * رندر جدول برگه درآمدها با جستجو و فیلتر
+         */
+        function renderRevenuesTable() {
+            const query = normalizeDigits(document.getElementById("revenueSearchInput").value.trim().toLowerCase());
+            const statusFilter = document.getElementById("revenueStatusFilter").value;
+            const onlyNonZero = document.getElementById("onlyNonZeroRevenues").checked;
+
+            const filtered = appState.revenues.filter((item) => {
+                if (statusFilter !== "ALL" && !item.status.includes(statusFilter)) return false;
+                if (onlyNonZero && item.totalAmount === 0) return false;
+                if (query) {
+                    const haystack = normalizeDigits(`${item.type} ${item.unitNumber} ${item.buyer} ${item.status} ${item.notes}`).toLowerCase();
+                    if (!haystack.includes(query)) return false;
+                }
+                return true;
+            });
+
+            document.getElementById("badgeRevenuesCount").textContent = toPersianDigits(filtered.length);
+
+            const tbody = document.getElementById("revenuesTableBody");
+            const tfoot = document.getElementById("revenuesTableFoot");
+            tbody.innerHTML = "";
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-8 text-center text-slate-400">موردی مطابق فیلتر انتخاب‌شده یافت نشد.</td></tr>`;
+                tfoot.innerHTML = "";
+                return;
+            }
+
+            let sumArea = 0;
+            let sumTotal = 0;
+            let sumRec = 0;
+            let sumRem = 0;
+
+            filtered.forEach((item) => {
+                sumArea += item.area;
+                sumTotal += item.totalAmount;
+                sumRec += item.receivedAmount;
+                sumRem += item.remainingAmount;
+
+                const isSold = item.status.includes("فروخته");
+                const badgeClass = isSold
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : "bg-amber-50 text-amber-700 border border-amber-200";
+
+                const tr = document.createElement("tr");
+                tr.className = "text-slate-800 hover:bg-blue-50/40 transition-colors";
+
+                tr.innerHTML = `
+                    <td class="px-3.5 py-3 font-medium">${toPersianDigits(item.rowNum)}</td>
+                    <td class="px-3.5 py-3 whitespace-nowrap font-semibold">${escapeHtml(item.type)}</td>
+                    <td class="px-3.5 py-3 whitespace-nowrap font-bold text-slate-900">${escapeHtml(item.unitNumber)}</td>
+                    <td class="px-3.5 py-3">${formatAbsNumber(item.area)}</td>
+                    <td class="px-3.5 py-3">${formatAbsNumber(item.pricePerMeter)}</td>
+                    <td class="px-3.5 py-3 font-bold text-slate-900">${formatAbsNumber(item.totalAmount)}</td>
+                    <td class="px-3.5 py-3 whitespace-nowrap">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${badgeClass}">${escapeHtml(item.status)}</span>
+                    </td>
+                    <td class="px-3.5 py-3 whitespace-nowrap">${escapeHtml(item.buyer)}</td>
+                    <td class="px-3.5 py-3 font-semibold text-blue-700">${formatAbsNumber(item.receivedAmount)}</td>
+                    <td class="px-3.5 py-3 font-semibold text-amber-700">${formatAbsNumber(item.remainingAmount)}</td>
+                    <td class="px-3.5 py-3 text-xs text-slate-500">${escapeHtml(item.notes || "—")}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            tfoot.innerHTML = `
+                <tr>
+                    <td colspan="3" class="px-3.5 py-3.5 text-left">جمع کل:</td>
+                    <td class="px-3.5 py-3.5">${formatAbsNumber(sumArea)} متر</td>
+                    <td></td>
+                    <td class="px-3.5 py-3.5 text-slate-900">${formatAbsNumber(sumTotal)}</td>
+                    <td colspan="2"></td>
+                    <td class="px-3.5 py-3.5 text-blue-700">${formatAbsNumber(sumRec)}</td>
+                    <td class="px-3.5 py-3.5 text-amber-700">${formatAbsNumber(sumRem)}</td>
+                    <td></td>
+                </tr>
+            `;
+        }
+
+        /**
+         * رندر تب خلاصه مالی و دسته‌بندی ۹گانه هزینه‌ها
+         */
+        function renderSummaryTab() {
+            const m = appState.summaryMetrics;
+            const rows = [
+                { label: "زیربنای کل (متر مربع)", val: m.totalArea > 0 ? `${formatAbsNumber(m.totalArea)} متر مربع` : "۰" },
+                { label: "جمع کل هزینه‌ها (تومان)", val: `${formatAbsNumber(m.totalExpense)} تومان`, bold: true },
+                { label: "هزینه پرداخت‌شده (تومان)", val: `${formatAbsNumber(m.paidExpense)} تومان`, color: "text-emerald-700" },
+                { label: "هزینه باقی‌مانده (تومان)", val: `${formatAbsNumber(m.remainingExpense)} تومان`, color: "text-rose-600" },
+                { label: "جمع کل درآمد / ارزش فروش (تومان)", val: `${formatAbsNumber(m.totalRevenue)} تومان`, bold: true },
+                { label: "درآمد دریافت‌شده (تومان)", val: `${formatAbsNumber(m.receivedRevenue)} تومان`, color: "text-blue-700" },
+                { label: "درآمد باقی‌مانده (تومان)", val: `${formatAbsNumber(m.remainingRevenue)} تومان`, color: "text-amber-700" },
+                { label: "سود (زیان) پروژه (تومان)", val: `${formatSignedNumber(m.profitLoss)} تومان`, bold: true, color: m.profitLoss >= 0 ? "text-emerald-600" : "text-rose-600" },
+                { label: "حاشیه سود", val: `${formatSignedDecimal(m.profitMargin)}٪`, color: m.profitMargin >= 0 ? "text-emerald-600" : "text-rose-600" },
+                { label: "بازده سرمایه (ROI)", val: `${formatSignedDecimal(m.roi)}٪`, color: m.roi >= 0 ? "text-emerald-600" : "text-rose-600" },
+                { label: "هزینه هر متر (تومان)", val: m.costPerMeter > 0 ? `${formatAbsNumber(m.costPerMeter)} تومان` : "—" },
+                { label: "موجودی نقد فعلی (تومان)", val: `${formatSignedNumber(m.cashBalance)} تومان`, bold: true, color: m.cashBalance >= 0 ? "text-emerald-600" : "text-rose-600" }
+            ];
+
+            document.getElementById("summaryIndicatorsBody").innerHTML = rows
+                .map(
+                    (r) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-2.5 text-slate-600">${r.label}</td>
+                    <td dir="ltr" class="px-4 py-2.5 text-left ${r.bold ? "font-extrabold" : "font-semibold"} ${r.color || "text-slate-900"}">${r.val}</td>
+                </tr>
+            `
+                )
+                .join("");
+
+            const catRowsHtml = appState.categoryTotals
+                .map(
+                    (c) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-2.5 font-medium text-slate-800">${escapeHtml(c.category)}</td>
+                    <td class="px-4 py-2.5 font-semibold text-slate-900">${formatAbsNumber(c.amount)}</td>
+                    <td class="px-4 py-2.5 text-slate-500">${toPersianDigits(c.share.toFixed(1))}٪</td>
+                </tr>
+            `
+                )
+                .join("");
+
+            document.getElementById("summaryCategoriesBody").innerHTML =
+                catRowsHtml +
+                `
+                <tr class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-300">
+                    <td class="px-4 py-3">جمع کل هزینه‌ها</td>
+                    <td class="px-4 py-3">${formatAbsNumber(m.totalExpense)}</td>
+                    <td class="px-4 py-3">۱۰۰٪</td>
+                </tr>
+            `;
+        }
+
+        /**
+         * وضعیت اتصال و زمان آخرین به‌روزرسانی
+         */
+        function setConnectionStatus(mode, labelText) {
+            const badge = document.getElementById("statusBadge");
+            const dot = document.getElementById("statusDot");
+            const textEl = document.getElementById("statusText");
+
+            textEl.textContent = labelText;
+            badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ";
+            dot.className = "w-2 h-2 rounded-full ";
+
+            if (mode === "live") {
+                badge.className += "bg-emerald-950/80 text-emerald-300 border-emerald-700";
+                dot.className += "bg-emerald-400 animate-pulse";
+            } else if (mode === "fallback") {
+                badge.className += "bg-amber-950/80 text-amber-300 border-amber-700";
+                dot.className += "bg-amber-400";
+            } else if (mode === "loading") {
+                badge.className += "bg-blue-950/80 text-blue-300 border-blue-700";
+                dot.className += "bg-blue-400 animate-ping";
+            } else {
+                badge.className += "bg-rose-950/80 text-rose-300 border-rose-700";
+                dot.className += "bg-rose-400";
+            }
+        }
+
+        function updateLastUpdated() {
+            const now = new Date();
+            const dateStr = now.toLocaleDateString("fa-IR");
+            const timeStr = now.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            document.getElementById("lastUpdatedText").textContent = `آخرین به‌روزرسانی: ${dateStr} - ${timeStr}`;
+        }
+
+        function showAlert(variant, title, message) {
+            const box = document.getElementById("alertBox");
+            const iconBox = document.getElementById("alertIconContainer");
+            document.getElementById("alertTitle").textContent = title;
+            document.getElementById("alertMessage").textContent = message;
+
+            box.classList.remove("hidden");
+            if (variant === "error") {
+                box.className = "rounded-2xl p-4 border bg-rose-50 border-rose-200 text-rose-950 transition-all shadow-sm no-print";
+                iconBox.className = "p-2 rounded-xl shrink-0 bg-rose-100 text-rose-700";
+            } else {
+                box.className = "rounded-2xl p-4 border bg-amber-50 border-amber-200 text-amber-950 transition-all shadow-sm no-print";
+                iconBox.className = "p-2 rounded-xl shrink-0 bg-amber-100 text-amber-700";
+            }
+        }
+
+        function hideAlert() {
+            document.getElementById("alertBox").classList.add("hidden");
+        }
+
+        /**
+         * توابع کمکی فرمت اعداد فارسی و ایمن‌سازی HTML
+         */
+        function toPersianDigits(val) {
+            return String(val).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+        }
+
+        function formatAbsNumber(num) {
+            if (typeof num !== "number" || Number.isNaN(num)) return "۰";
+            return Math.abs(Math.round(num)).toLocaleString("fa-IR");
+        }
+
+        function formatSignedNumber(num) {
+            if (typeof num !== "number" || Number.isNaN(num) || num === 0) return "۰";
+            const formattedAbs = Math.abs(Math.round(num)).toLocaleString("fa-IR");
+            return num < 0 ? `-${formattedAbs}` : `+${formattedAbs}`;
+        }
+
+        function formatSignedDecimal(num) {
+            if (typeof num !== "number" || Number.isNaN(num) || num === 0) return "۰.۰";
+            const formattedAbs = toPersianDigits(Math.abs(num).toFixed(1));
+            return num < 0 ? `-${formattedAbs}` : `+${formattedAbs}`;
+        }
+
+        function formatCompactToman(val) {
+            const num = Number(val) || 0;
+            const sign = num < 0 ? "-" : "";
+            const abs = Math.abs(num);
+            if (abs >= 1_000_000_000) {
+                return `${sign}${toPersianDigits((abs / 1_000_000_000).toFixed(1))} میلیارد`;
+            }
+            if (abs >= 1_000_000) {
+                return `${sign}${toPersianDigits((abs / 1_000_000).toFixed(0))} میلیون`;
+            }
+            return `${sign}${toPersianDigits(abs)}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+    </script>
+</body>
+</html>
